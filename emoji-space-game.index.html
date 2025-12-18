@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<title>Emoji Space Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+  margin:0;
+  height:100vh;
+  background:radial-gradient(circle at top,#0b0c1b,#000);
+  overflow:hidden;
+  font-family:Arial;
+  color:white;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+}
+
+/* BACKGROUND */
+#background-stars{
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:0;
+}
+
+/* GAME */
+#game{
+  width:300px;
+  height:300px;
+  border:3px solid white;
+  border-radius:16px;
+  background:rgba(10,10,30,.9);
+  box-shadow:0 0 25px cyan;
+  position:relative;
+  overflow:hidden;
+  z-index:1;
+}
+
+/* HUD */
+#hud,#modeHUD,#difficultyHUD,#timerBox,#leaderboard{
+  position:fixed;
+  right:10px;
+  z-index:2;
+}
+#hud{top:10px;display:flex;gap:8px;align-items:center;}
+#modeHUD{top:50px;}
+#difficultyHUD{top:80px;}
+#timerBox{top:110px;display:none;}
+#leaderboard{
+  left:10px;
+  top:10px;
+  background:rgba(20,20,40,.6);
+  padding:10px;
+  border-radius:12px;
+  width:180px;
+  display:none;
+  pointer-events:none;
+}
+
+button{
+  padding:6px 10px;
+  border:none;
+  border-radius:8px;
+  font-weight:bold;
+  cursor:pointer;
+  background:linear-gradient(135deg,#00c6ff,#0072ff);
+  color:white;
+}
+button:hover{filter:brightness(1.2);}
+
+/* STORE */
+#store{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.8);
+  display:none;
+  justify-content:center;
+  align-items:center;
+  z-index:5;
+}
+#storeBox{
+  background:#111;
+  padding:20px;
+  border-radius:16px;
+  width:300px;
+}
+.storeItem{
+  display:flex;
+  justify-content:space-between;
+  margin:8px 0;
+}
+.storeItem button{background:linear-gradient(135deg,#00ff88,#00aa55);}
+
+/* POPUPS */
+.popup{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.8);
+  display:none;
+  justify-content:center;
+  align-items:center;
+  z-index:6;
+}
+.popupBox{
+  background:#111;
+  padding:20px;
+  border-radius:16px;
+  text-align:center;
+}
+</style>
+</head>
+
+<body>
+
+<div id="background-stars"></div>
+
+<h2>🚀 Emoji Space Game</h2>
+<p>Poäng: <span id="score">0</span> | Runda: <span id="money">0</span> 💰</p>
+
+<div id="game"></div>
+
+<div id="hud">
+  <div id="wallet">Plånbok: 0 💰</div>
+  <div id="hearts">❤️ 0</div>
+  <button id="cash">Inkassera</button>
+  <button id="storeBtn">Store</button>
+</div>
+
+<div id="modeHUD">
+  Läge: <span id="modeText">Classic</span>
+  <button id="switchMode">Byt</button>
+</div>
+
+<div id="difficultyHUD">
+  Svårighet:
+  <select id="difficultySelect">
+    <option value="easy">Lätt</option>
+    <option value="medium">Medium</option>
+    <option value="hard">Svår</option>
+  </select>
+</div>
+
+<div id="timerBox">
+  Tid: <span id="timeLeft">30</span>s
+  <button id="startTimer">Starta</button>
+</div>
+
+<div id="leaderboard">
+  <h3>🏆 Top 3</h3>
+  <ol id="lbList"></ol>
+</div>
+
+<!-- STORE -->
+<div id="store">
+  <div id="storeBox">
+    <h3>🛒 Store</h3>
+    <div class="storeItem"><span>❤️ Hjärtan (1000)</span><button id="buyHeart">Köp</button></div>
+    <div class="storeItem"><span>❄️ Freeze 3s (500)</span><button id="buyFreeze">Köp</button></div>
+    <div class="storeItem"><span>💰 x2 Coins 30s (500)</span><button id="buyDouble">Köp</button></div>
+    <div class="storeItem"><span>💰 x10 Coins 30s (10 000)</span><button id="buyTen">Köp</button></div>
+    <div class="storeItem"><span>⏸️ Super Freeze 10s (10 000)</span><button id="buySuperFreeze">Köp</button></div>
+    <button onclick="store.style.display='none'">Stäng</button>
+  </div>
+</div>
+
+<!-- RECORD -->
+<div id="recordPopup" class="popup">
+  <div class="popupBox">
+    <h3>🏆 Nytt rekord!</h3>
+    <input id="playerName" placeholder="Ditt namn">
+    <br><br>
+    <button id="saveScore">Spara</button>
+  </div>
+</div>
+
+<script>
+const game=document.getElementById("game");
+const scoreEl=document.getElementById("score");
+const moneyEl=document.getElementById("money");
+const walletEl=document.getElementById("wallet");
+const heartsEl=document.getElementById("hearts");
+const modeText=document.getElementById("modeText");
+const timeLeft=document.getElementById("timeLeft");
+const leaderboard=document.getElementById("leaderboard");
+const lbList=document.getElementById("lbList");
+const store=document.getElementById("store");
+
+let score=0,money=0,wallet=0,hearts=0;
+let mode="classic",active=true;
+let timer=30,timerInt=null;
+let doubleMoney=false,tenMoney=false;
+
+function rand(){return Math.random()*260;}
+
+function spawnClassic(){
+  if(!active)return;
+  game.innerHTML="";
+
+  const egg=document.createElement("div");
+  egg.textContent="🥚";
+  egg.style=`position:absolute;font-size:40px;left:${rand()}px;top:${rand()}px;cursor:pointer`;
+  egg.onclick=()=>{
+    score++; scoreEl.textContent=score;
+    if(tenMoney) money+=10;
+    else if(doubleMoney) money+=2;
+    else money+=1;
+    moneyEl.textContent=money;
+    egg.style.left=rand()+"px"; egg.style.top=rand()+"px";
+  };
+  game.appendChild(egg);
+
+  const bomb=document.createElement("div");
+  bomb.textContent="💣";
+  bomb.style=`position:absolute;font-size:40px;left:${rand()}px;top:${rand()}px;cursor:pointer`;
+  game.appendChild(bomb);
+
+  let dx=.6,dy=.6,x=rand(),y=rand();
+  function move(){
+    if(!active)return;
+    x+=dx;y+=dy;
+    if(x<0||x>260)dx*=-1;
+    if(y<0||y>260)dy*=-1;
+    bomb.style.left=x+"px"; bomb.style.top=y+"px";
+    requestAnimationFrame(move);
+  }
+  move();
+
+  bomb.onclick=()=>{score=0;money=0;moneyEl.textContent=0;scoreEl.textContent=0;spawnClassic();};
+}
+
+document.getElementById("cash").onclick=()=>{
+  wallet+=money; money=0;
+  walletEl.textContent="Plånbok: "+wallet+" 💰";
+  moneyEl.textContent=0;
+};
+
+document.getElementById("storeBtn").onclick=()=>store.style.display="flex";
+
+document.getElementById("buyDouble").onclick=()=>{
+  if(wallet>=500 && mode==="classic"){
+    wallet-=500; walletEl.textContent="Plånbok: "+wallet+" 💰";
+    doubleMoney=true;
+    setTimeout(()=>doubleMoney=false,30000);
+  }
+};
+
+document.getElementById("buyTen").onclick=()=>{
+  if(wallet>=10000 && mode==="classic"){
+    wallet-=10000; walletEl.textContent="Plånbok: "+wallet+" 💰";
+    tenMoney=true;
+    setTimeout(()=>tenMoney=false,30000);
+  }
+};
+
+document.getElementById("switchMode").onclick=()=>{
+  if(mode==="classic"){
+    mode="timer"; modeText.textContent="Timer";
+    leaderboard.style.display="block";
+  }else{
+    mode="classic"; modeText.textContent="Classic";
+    leaderboard.style.display="none";
+    spawnClassic();
+  }
+};
+
+spawnClassic();
+</script>
+
+</body>
+</html>
